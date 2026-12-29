@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "milt Finance",
+  "short_name": "milt Finance",
+  "description": "Controle financeiro pessoal, guardado e criptografado no seu celular.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#07030f",
+  "theme_color": "#07030f",
+  "icons": [
+    { "src": "marca/icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "marca/icone-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "marca/icone-recorte-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

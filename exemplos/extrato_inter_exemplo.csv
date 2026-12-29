@@ -1,0 +1,18 @@
+ Extrato Conta Corrente 
+Conta ;00000000
+Período ;01/12/2026 a 28/12/2026
+Saldo ;182,60
+
+Data Lançamento;Histórico;Descrição;Valor;Saldo
+01/12/2026;Pix recebido;Empresa Exemplo Salario;2.000,00;2.050,00
+05/12/2026;Pix enviado;Imobiliaria Exemplo Aluguel;-800,00;1.250,00
+08/12/2026;Pagamento efetuado;Enel Distribuicao;-118,40;1.131,60
+09/12/2026;Pagamento efetuado;Sabesp;-62,10;1.069,50
+10/12/2026;Pagamento efetuado;Fatura cartão Inter;-310,90;758,60
+12/12/2026;Compra no débito;SUPERMERCADO BOM PRECO;-214,35;544,25
+14/12/2026;Compra no débito;PADARIA CENTRAL;-5,00;539,25
+14/12/2026;Compra no débito;PADARIA CENTRAL;-5,00;534,25
+15/12/2026;Pagamento efetuado;Internet Fibra Exemplo;-99,90;434,35
+18/12/2026;Pix enviado;Auto Posto Avenida;-80,00;354,35
+20/12/2026;Aplicação;CDB Liquidez Diaria;-100,00;254,35
+22/12/2026;Pix enviado;Maria Exemplo;-71,75;182,60

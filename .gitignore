@@ -1,0 +1,7 @@
+# Nunca enviar dados pessoais: extratos, faturas e cópias de segurança
+*.ofx
+*.csv
+*.pdf
+milt-finance-*.txt
+!exemplos/*
+node_modules/
