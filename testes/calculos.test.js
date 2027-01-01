@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aindaAPagar, alertas, baseSimulacao, cadaReal, compromissos, resumoMes, sobraComAluguel } from '../js/calculos.js';
+import { aindaAPagar, alertas, baseSimulacao, cadaReal, calendario, intensidade, compromissos, resumoMes, sobraComAluguel } from '../js/calculos.js';
 import { categorizar, limparRegra, reaplicar, salvarRegra } from '../js/categorizador.js';
 import { preparado } from './apoio.js';
 
@@ -122,4 +122,50 @@ test('simulação de aluguel', () => {
   assert.deepEqual([base.outrasFixas, base.variaveis, base.aluguel], [31000, 40000, 80000]);
   assert.equal(sobraComAluguel(base, 70000), 59000);
   assert.equal(sobraComAluguel(base, 90000), 39000);
+});
+
+test('calendário soma o mesmo que o mês e prevê a sobra', () => {
+  const { dados, lancar } = preparado();
+  fixa(dados, 'Aluguel', 'Aluguel', 80000, 5);
+  fixa(dados, 'Luz', 'Energia', 12000, 10);
+  fixa(dados, 'Internet', 'Internet', 10000, 31);
+  lancar('2026-12-01', 'Salario', 200000);
+  lancar('2026-12-05', 'Aluguel', -80000);
+  lancar('2026-12-06', 'Aplicacao CDB', -10000); // aparece no dia, mas não é gasto
+  lancar('2026-12-08', 'Supermercado', -30000);
+  const dias = calendario(dados, '2026-12', '2026-12-15');
+  const dia = n => dias[n - 1];
+  assert.equal(dias.length, 31);
+  assert.deepEqual([dia(1).entrada, dia(5).gasto, dia(6).gasto, dia(6).itens.length], [200000, 80000, 0, 1]);
+  assert.deepEqual([dia(4).sobra, dia(8).sobra, dia(14).sobra], [200000, 90000, 90000]);
+  assert.equal(dia(10).contas[0].situacao, 'Atrasada'); // a luz aparece no dia em que venceu...
+  assert.equal(dia(15).sobra, 78000);                   // ...e pesa na previsão a partir de hoje
+  assert.equal(dia(31).sobra, 68000);
+  const r = resumoMes(dados, '2026-12');
+  assert.equal(dias.reduce((s, d) => s + d.gasto, 0), r.total);
+  assert.equal(dia(31).sobra, r.sobra - aindaAPagar(compromissos(dados, '2026-12', '2026-12-15')));
+});
+
+test('calendário põe a fatura no dia do pagamento, sem contar duas vezes', () => {
+  const { dados, lancar } = preparado();
+  lancar('2026-11-14', 'Atacadao', -20000, 'cartao', '2026-12');
+  lancar('2026-11-20', 'Netflix', -5000, 'cartao', '2026-12');
+  const noDia = () => calendario(dados, '2026-12', '2027-01-05').filter(d => d.gasto).map(d => [d.data, d.gasto, d.itens.length]);
+  assert.deepEqual(noDia(), [['2026-12-10', 25000, 1]]); // ainda sem pagamento: dia do vencimento
+  lancar('2026-12-09', 'Pagamento fatura cartao', -25000);
+  assert.deepEqual(noDia(), [['2026-12-09', 25000, 1]]);
+});
+
+test('mês encerrado não prevê contas, e fevereiro tem 28 dias', () => {
+  const { dados } = preparado();
+  fixa(dados, 'Aluguel', 'Aluguel', 80000, 31);
+  const passado = calendario(dados, '2026-11', '2026-12-15');
+  assert.ok(passado.every(d => d.sobra === 200000 && !d.contas.length));
+  const fevereiro = calendario(dados, '2027-02', '2026-12-15');
+  assert.deepEqual([fevereiro.length, fevereiro[27].contas.length, fevereiro[27].sobra], [28, 1, 120000]);
+});
+
+test('intensidade da cor pelo peso na renda', () => {
+  assert.deepEqual([0, -5, 1, 4000, 10000, 30000].map(g => intensidade(g, 200000)), [0, 0, 1, 2, 3, 4]);
+  assert.equal(intensidade(1, 0), 4);
 });

@@ -236,3 +236,21 @@ export function desfazerLote(dados, id) {
   dados.lotes = dados.lotes.filter(l => l.id !== id);
   dados.transacoes = dados.transacoes.filter(t => t.lote !== id);
 }
+
+// --- Lançamentos feitos na mão -----------------------------------------------------
+
+// Cada um vira um lote próprio, para poder ser apagado sozinho. Se o mesmo gasto vier depois no
+// extrato, ele aparece como "possível duplicada".
+const DIGITADO = 'Digitado';
+
+export function lancar(dados, { data, descricao, valor, categoria }) {
+  const [t] = preparar(dados, [{ data, descricao, valor }]);
+  // Dois lançamentos iguais no mesmo dia são compras diferentes: avança o nº de ordem da chave.
+  const base = t.chave.replace(/\|\d+$/, '');
+  for (let n = 2; dados.transacoes.some(x => x.chave === t.chave); n++) t.chave = `${base}|${n}`;
+  if (categoria) Object.assign(t, { categoria, manual: true });
+  return gravar(dados, [t], DIGITADO);
+}
+
+export const foiDigitada = (dados, t) => dados.lotes.find(l => l.id === t.lote)?.origem === DIGITADO;
+export const lotesDeArquivo = dados => dados.lotes.filter(l => l.origem !== DIGITADO);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { brl, lerData, lerValor, normalizar, paraCampo, somarMeses } from '../js/formato.js';
-import { ArquivoInvalido, decodificar, desfazerLote, gravar, lerLinhasPdf, lerTexto, preparar,
+import { ArquivoInvalido, decodificar, desfazerLote, foiDigitada, gravar, lancar, lerLinhasPdf, lotesDeArquivo, lerTexto, preparar,
   separarCsv, sinaisInvertidos } from '../js/importador.js';
 import { novosDados } from '../js/modelo.js';
 import { exemplo, preparado } from './apoio.js';
@@ -132,4 +132,19 @@ test('parcela do mês seguinte não é duplicada', () => {
   lancar('2026-10-15', 'LOJA', -8990, 'cartao', '2026-11');
   const [t] = preparar(dados, [{ data: '2026-10-15', descricao: 'LOJA', valor: -8990, conta: 'cartao', competencia: '2026-12' }]);
   assert.equal(t.situacao, 'nova');
+});
+
+test('lançamento na mão: iguais entram, somem sozinhos e avisam na importação', () => {
+  const dados = novosDados();
+  const cafe = { data: '2026-12-05', descricao: 'Café', valor: -500 };
+  for (let i = 0; i < 3; i++) assert.equal(lancar(dados, { ...cafe, categoria: i ? 'Lazer' : '' }), 1);
+  assert.deepEqual(dados.transacoes.map(t => [t.categoria, t.manual]), [['Outros', false], ['Lazer', true], ['Lazer', true]]);
+  assert.ok(foiDigitada(dados, dados.transacoes[0]));
+  assert.equal(lotesDeArquivo(dados).length, 0);
+  desfazerLote(dados, dados.transacoes[1].lote);
+  assert.equal(dados.transacoes.length, 2);
+  lancar(dados, cafe); // depois de apagar um, a chave livre pode ser usada de novo
+  assert.equal(new Set(dados.transacoes.map(t => t.chave)).size, 3);
+  const [t] = preparar(dados, [{ ...cafe, descricao: 'Compra no débito - CAFETERIA' }]);
+  assert.equal(t.situacao, 'duvidosa');
 });

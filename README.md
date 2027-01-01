@@ -46,6 +46,10 @@ Para treinar, use os arquivos fictícios da pasta `exemplos/`. Depois, desfaça 
   mesmo período de novo não repete nada. Mesma data e valor com outro texto aparece como "possível duplicada".
 - **Cartão:** as compras contam no mês em que a fatura vence. Se elas foram importadas, o pagamento da
   fatura não é somado de novo.
+- **Calendário:** a fatura aparece no dia em que é paga ou vence, porque é quando o dinheiro sai. A sobra
+  prevista desconta da renda o que já foi gasto e as contas cadastradas que ainda faltam.
+- **Lançar na mão:** toque em um dia do calendário. Se o mesmo gasto vier depois no extrato, ele aparece
+  como "possível duplicada".
 - **Limites:** o alerta aparece a partir de 80% do limite da categoria.
 - **Simulador:** usa as contas cadastradas e a média de até 3 meses encerrados.
 
@@ -61,7 +65,7 @@ js/
   importador.js             lê OFX, CSV e PDF; evita duplicadas
   leitorPdf.js              tira o texto do PDF
   categorizador.js          escolhe a categoria pelas regras
-  calculos.js               resumo, limites, contas do mês e simulador
+  calculos.js               resumo, calendário, limites, contas do mês e simulador
   cofre.js                  criptografia e gravação no celular
   formato.js, html.js, tema.js   dinheiro e datas; HTML seguro; claro e escuro
   telas/                    uma tela por arquivo

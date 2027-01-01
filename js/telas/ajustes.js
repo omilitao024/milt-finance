@@ -4,7 +4,7 @@ import { reaplicar, salvarRegra } from '../categorizador.js';
 import * as cofre from '../cofre.js';
 import { brl, dataCompleta, hoje, lerValor, paraCampo } from '../formato.js';
 import { html, opcoes } from '../html.js';
-import { desfazerLote } from '../importador.js';
+import { desfazerLote, lotesDeArquivo } from '../importador.js';
 import { ESSENCIAIS, OUTROS } from '../modelo.js';
 import { campoValor, valorDigitado } from './contas.js';
 import { lerCopia, restaurarCopia } from './entrada.js';
@@ -45,7 +45,7 @@ export default {
       <button class="principal" data-acao="copiar">Salvar cópia</button>
       <label class="arquivo botao">Restaurar uma cópia<input type="file" data-muda="copia"></label></section>
 
-    ${dados.lotes.length > 0 && html`<section><h2>Importações</h2><ul class="lista">${[...dados.lotes].reverse().map(l => html`
+    ${lotesDeArquivo(dados).length > 0 && html`<section><h2>Importações</h2><ul class="lista">${lotesDeArquivo(dados).reverse().map(l => html`
       <li><button data-acao="desfazer" data-id="${l.id}"><span><strong>${l.origem}</strong><small>${dataCompleta(l.data)},
         ${dados.transacoes.filter(t => t.lote === l.id).length} transações</small></span><span class="link">Desfazer</span></button></li>`)}</ul></section>`}
 

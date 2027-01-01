@@ -84,6 +84,9 @@ export function nomeMes(mes) {
   return `${MESES[m - 1]} de ${ano}`;
 }
 
+/** '2026-12-28' -> '28 de dezembro' */
+export const diaPorExtenso = data => `${Number(data.slice(8))} de ${MESES[data.slice(5, 7) - 1]}`;
+
 /** '2026-12-28' -> '28/12' */
 export const diaMes = data => `${data.slice(8)}/${data.slice(5, 7)}`;
 export const dataCompleta = data => `${diaMes(data)}/${data.slice(0, 4)}`;

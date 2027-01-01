@@ -7,6 +7,8 @@
   --fundo: #fdfdfe; --camada: #f4f0fe; --linha: #e4dbf7;
   --texto: #1e1e21; --suave: #5f5870; --acao: #6315e0; --ruim: #c0143c;
   --fixo: #7c1afd; --variavel: #c795fd;
+  /* Cores do calendário, do gasto menor ao maior, e a cor do número em cada uma */
+  --n1: #eadcfe; --n2: #cba0fd; --n3: #7c1afd; --n4: #2f0980; --t1: #1e1e21; --t2: #1e1e21; --t3: #fdfdfe; --t4: #fdfdfe;
   --peca: linear-gradient(160deg, #171134, #0e0a22);
   --peca-ativa: linear-gradient(160deg, #5f17ef, #31088f);
 }
@@ -16,6 +18,7 @@
   --fundo: #07030f; --camada: #150d2b; --linha: #2c2050;
   --texto: #fdfdfe; --suave: #b3a8cc; --acao: #c79bfd; --ruim: #ff8ba0;
   --fixo: #7c1afd; --variavel: #dcb0fe;
+  --n1: #2f0980; --n2: #5614d6; --n3: #a561fb; --n4: #ecd0ff; --t1: #fdfdfe; --t2: #fdfdfe; --t3: #07030f; --t4: #07030f;
 }
 @media (prefers-color-scheme: dark) {
   :root[data-tema=auto] {
@@ -23,6 +26,7 @@
     --fundo: #07030f; --camada: #150d2b; --linha: #2c2050;
     --texto: #fdfdfe; --suave: #b3a8cc; --acao: #c79bfd; --ruim: #ff8ba0;
     --fixo: #7c1afd; --variavel: #dcb0fe;
+  --n1: #2f0980; --n2: #5614d6; --n3: #a561fb; --n4: #ecd0ff; --t1: #fdfdfe; --t2: #fdfdfe; --t3: #07030f; --t4: #07030f;
   }
 }
 
@@ -154,6 +158,35 @@ ol { display: grid; gap: 8px; padding-left: 22px; }
 .divisao { grid-column: 1 / -1; display: flex; gap: 2px; height: 12px; margin: 2px 0 6px; border-radius: 6px; overflow: hidden;
   box-shadow: inset 0 0 0 1.5px var(--linha); }
 .divisao .fixo { background: var(--fixo); } .divisao .variavel { background: var(--variavel); }
+
+/* --- Abas e calendário --- */
+.abas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 16px; background: var(--camada); }
+.abas button { min-height: 44px; padding: 4px; border: 0; border-radius: 12px; background: none; color: var(--suave); }
+.abas [aria-pressed=true] { background: var(--peca-ativa); color: #fdfdfe; }
+.pendencia { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; border: 0; text-align: left; font-weight: 400; }
+.pendencia strong, .pendencia small { display: block; }
+.trio { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 8px; }
+.trio dt { font-size: .875rem; color: var(--suave); } .trio dd { font-weight: 500; }
+.calendario { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.calendario small { text-align: center; }
+.calendario button { position: relative; display: grid; place-items: center; min-height: 44px; aspect-ratio: 1; padding: 0 0 4px; border: 0;
+  border-radius: 12px; font-weight: 400; width: 100%; }
+.calendario button span { position: absolute; bottom: 5px; display: flex; gap: 3px; }
+.calendario .hoje { font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--suave); }
+.calendario [aria-pressed=true] { outline: 2.5px solid var(--texto); outline-offset: 1px; }
+.n1 { background: var(--n1); color: var(--t1); } .n2 { background: var(--n2); color: var(--t2); }
+.n3 { background: var(--n3); color: var(--t3); } .n4 { background: var(--n4); color: var(--t4); }
+.entrou, .vence { display: inline-block; width: 7px; height: 7px; }
+.entrou { background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.vence { border: 1.5px solid currentColor; border-radius: 50%; }
+.vence.atrasada { border-color: var(--ruim); background: var(--ruim); }
+.legenda { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.legenda [class^=n] { display: inline-block; width: 11px; height: 11px; margin-left: 3px; border-radius: 3px; }
+.dia { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 4px; padding-top: 16px; border-top: 1px solid var(--linha); }
+.fatura details { grid-column: 1 / -1; }
+.fatura summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; cursor: pointer; list-style: none; }
+.fatura summary::-webkit-details-marker { display: none; }
+.fatura .detalhe { padding: 8px 0 0; }
 
 /* --- Entrada --- */
 .entrada { min-height: 100dvh; display: grid; align-content: center; gap: 40px; padding: calc(env(safe-area-inset-top) + 24px) 24px

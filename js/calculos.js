@@ -64,6 +64,15 @@ export function cadaReal(resumo) {
   return partes;
 }
 
+/** Quantos dias tem o mês 'AAAA-MM'. */
+export function diasDoMes(mes) {
+  const [ano, m] = mes.split('-').map(Number);
+  return new Date(ano, m, 0).getDate();
+}
+
+/** Data de um dia no mês. Dia 31 em fevereiro vira 28. */
+export const dataNoMes = (mes, dia) => `${mes}-${String(Math.min(dia, diasDoMes(mes))).padStart(2, '0')}`;
+
 export const dividasAtivas = dados => dados.dividas.filter(d => d.pagas < d.total);
 export const saldoDivida = d => d.parcela * (d.total - d.pagas);
 
@@ -91,19 +100,71 @@ export function compromissos(dados, mes, dia = hoje()) {
     pagamentos[CARTAO] = saidas.some(t => t.conta === 'cartao' || t.categoria === CARTAO) ? 1 : 0;
   }
 
-  const [ano, m] = mes.split('-').map(Number);
-  const ultimoDia = new Date(ano, m, 0).getDate(); // dia 31 em fevereiro vira 28
   return itens.sort((a, b) => a.dia - b.dia).map(item => {
     if (pagamentos[item.categoria] > 0) {
       pagamentos[item.categoria]--;
       return { ...item, situacao: 'Paga' };
     }
-    const vence = `${mes}-${String(Math.min(item.dia, ultimoDia)).padStart(2, '0')}`;
-    return { ...item, situacao: vence < dia ? 'Atrasada' : 'A vencer' };
+    const vence = dataNoMes(mes, item.dia);
+    return { ...item, vence, situacao: vence < dia ? 'Atrasada' : 'A vencer' };
   });
 }
 
 export const aindaAPagar = itens => soma(itens.filter(i => i.situacao !== 'Paga'), i => i.valor);
+
+/**
+ * O mês dia a dia: [{data, gasto, entrada, itens, contas, sobra}].
+ *
+ * As compras do cartão aparecem juntas no dia em que a fatura é paga (ou vence), porque é quando
+ * o dinheiro sai. Assim a soma dos dias é igual ao gasto total do mês.
+ * sobra: o que resta da renda no fim daquele dia. De hoje em diante ela também desconta as contas
+ * que ainda faltam pagar; as atrasadas contam a partir de hoje.
+ */
+export function calendario(dados, mes, hojeData = hoje()) {
+  const resumo = resumoMes(dados, mes);
+  const tipos = Object.fromEntries(dados.categorias.map(c => [c.nome, c.tipo]));
+  const dias = Array.from({ length: diasDoMes(mes) }, (_, i) =>
+    ({ data: dataNoMes(mes, i + 1), gasto: 0, entrada: 0, itens: [], contas: [] }));
+  const noDia = data => dias[Number(data.slice(8)) - 1];
+
+  const doMes = dados.transacoes.filter(t => t.competencia === mes);
+  const compras = doMes.filter(t => t.conta === 'cartao' && tipos[t.categoria] === 'despesa');
+  const pagamentos = compras.length ? doMes.filter(t => t.conta === 'conta' && t.categoria === CARTAO) : [];
+
+  for (const t of doMes) {
+    if (t.conta === 'cartao' || pagamentos.includes(t)) continue;
+    const dia = noDia(t.data);
+    dia.itens.push(t);
+    if (tipos[t.categoria] === 'renda') dia.entrada += t.valor;
+    if (tipos[t.categoria] === 'despesa') dia.gasto -= t.valor;
+  }
+  if (compras.length) {
+    const dia = noDia(pagamentos.find(t => t.valor < 0)?.data ?? dataNoMes(mes, dados.config.vencimento));
+    dia.itens.push({ descricao: 'Fatura do cartão', valor: -resumo.comprasCartao, compras });
+    dia.gasto += resumo.comprasCartao;
+  }
+
+  // Em mês encerrado não há o que prever.
+  const pendentes = mes < hojeData.slice(0, 7) ? []
+    : compromissos(dados, mes, hojeData).filter(c => c.situacao !== 'Paga');
+  for (const c of pendentes) noDia(c.vence).contas.push(c);
+
+  let gasto = 0;
+  for (const dia of dias) {
+    gasto += dia.gasto;
+    const previsto = dia.data < hojeData ? 0
+      : soma(pendentes.filter(c => c.vence <= dia.data), c => c.valor);
+    dia.sobra = resumo.renda - gasto - previsto;
+  }
+  return dias;
+}
+
+/** Cor do dia no calendário, de 0 a 4, pelo tamanho do gasto em relação à renda. */
+export function intensidade(gasto, renda) {
+  if (gasto <= 0) return 0;
+  const parte = renda > 0 ? gasto / renda : 1;
+  return 1 + [0.02, 0.05, 0.15].filter(limite => parte >= limite).length;
+}
 
 /**
  * Monta um "mês típico" para o simulador: contas cadastradas + média dos gastos variáveis.

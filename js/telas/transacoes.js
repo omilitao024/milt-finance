@@ -3,6 +3,7 @@ import { app } from '../app.js';
 import { reaplicar, salvarRegra } from '../categorizador.js';
 import { brl, dataCompleta, diaMes, nomeMes, normalizar, somarMeses } from '../formato.js';
 import { html, opcoes } from '../html.js';
+import { desfazerLote, foiDigitada } from '../importador.js';
 
 /** 'Compra no débito - PADARIA CENTRAL' -> 'padaria central' (sugestão de texto para a regra) */
 const sugerirTexto = descricao => normalizar(descricao.replace(/^.*?(?: - |: )/, '')
@@ -40,7 +41,12 @@ export default {
           <label>Categoria<select name="categoria">${opcoes(app.dados.categorias.map(c => c.nome), t.categoria)}</select></label>
           <label class="marcar"><input type="checkbox" name="sempre">Usar sempre que a descrição tiver</label>
           <input name="texto" aria-label="Texto da regra" value="${sugerirTexto(t.descricao)}">
-          <button class="principal" type="submit">Salvar</button></form>`);
+          <button class="principal" type="submit">Salvar</button>
+          ${foiDigitada(app.dados, t) && html`<button type="button" class="perigo" data-acao="apagarLancamento">Apagar</button>`}</form>`);
+    },
+    apagarLancamento() {
+      desfazerLote(app.dados, app.dados.transacoes.find(t => t.chave === app.estado.chave).lote);
+      return app.salvar('Lançamento apagado.');
     },
   },
   formularios: {
