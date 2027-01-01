@@ -9,7 +9,10 @@ import * as cofre from './cofre.js';
 import { alertas, resumoMes } from './calculos.js';
 import { brl, mesAtual } from './formato.js';
 import { html, icone } from './html.js';
+import { juntar, resumoDaSincronizacao } from './sincronizador.js';
+import { buscar } from './pluggy.js';
 import ajustes from './telas/ajustes.js';
+import bancos from './telas/bancos.js';
 import contas from './telas/contas.js';
 import entrada from './telas/entrada.js';
 import importar from './telas/importar.js';
@@ -17,7 +20,7 @@ import mes from './telas/mes.js';
 import simular from './telas/simular.js';
 import transacoes from './telas/transacoes.js';
 
-const TELAS = { entrada, mes, transacoes, importar, contas, simular, ajustes };
+const TELAS = { entrada, mes, transacoes, importar, contas, simular, ajustes, bancos };
 const MENU = [['mes', 'casa', 'Mês'], ['transacoes', 'barras', 'Transações'], ['importar', null, 'Importar'],
   ['contas', 'carteira', 'Contas'], ['ajustes', 'engrenagem', 'Ajustes']];
 const BLOQUEAR_APOS = 5 * 60 * 1000; // tempo fora do app até pedir a senha de novo
@@ -48,6 +51,27 @@ export const app = {
     app.fecharFolha();
     app.desenhar();
     if (mensagem) app.avisar(mensagem);
+  },
+  /** Traz as novidades dos bancos conectados. automatico: ao abrir o app, sem incomodar se falhar. */
+  async sincronizar(automatico = false) {
+    if (app.sincronizando) {
+      if (automatico) return;
+      throw new Error('Já estou buscando. Aguarde um instante.');
+    }
+    app.sincronizando = true;
+    const { dados } = app;
+    try {
+      const conexoes = await buscar(dados.conexao, dados.conexao.inicio);
+      if (app.dados !== dados || !dados.conexao) return; // trocou de cofre ou desconectou no meio
+      const contagem = juntar(dados, conexoes);
+      await cofre.salvar(dados);
+      // Não redesenha por cima de algo que você está preenchendo.
+      if (!automatico || (app.tela === 'mes' && !folha.open)) app.desenhar();
+      if (!automatico || contagem.novas) app.avisar(resumoDaSincronizacao(contagem));
+    } catch (erro) {
+      if (!automatico) throw erro;
+      if (navigator.onLine && app.dados === dados) app.avisar(erro.message, true);
+    } finally { app.sincronizando = false; }
   },
   avisar(mensagem, erro = false) {
     caixaAviso.textContent = mensagem;

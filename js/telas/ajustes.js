@@ -5,7 +5,7 @@ import * as cofre from '../cofre.js';
 import { brl, dataCompleta, hoje, lerValor, paraCampo } from '../formato.js';
 import { html, opcoes } from '../html.js';
 import { desfazerLote, lotesDeArquivo } from '../importador.js';
-import { ESSENCIAIS, OUTROS } from '../modelo.js';
+import { atualizarDados, ESSENCIAIS, OUTROS } from '../modelo.js';
 import { campoValor, valorDigitado } from './contas.js';
 import { lerCopia, restaurarCopia } from './entrada.js';
 
@@ -28,6 +28,9 @@ export default {
     <section><h2>Aparência</h2><fieldset class="escolha"><legend class="oculto">Tema</legend>
       ${TEMAS.map(([valor, nome]) => html`<label><input type="radio" name="tema" value="${valor}" data-muda="tema"
         ${window.tema.ler() === valor ? html`checked` : ''}>${nome}</label>`)}</fieldset></section>
+
+    <section><h2>Bancos</h2><p>${dados.conexao ? 'Conectados pelo Open Finance.' : 'Receba as transações do Inter e do Nubank sem importar arquivos.'}</p>
+      <button data-acao="menu" data-tela="bancos">${dados.conexao ? 'Ver bancos conectados' : 'Conectar bancos'}</button></section>
 
     <section><h2>Renda e cartão</h2><form data-form="geral"><div class="lado">${campoValor('renda', 'Renda mensal', dados.config.renda)}
       <label>Dia em que a fatura vence<input name="vencimento" type="number" inputmode="numeric" min="1" max="31" value="${dados.config.vencimento}" required></label></div>
@@ -129,8 +132,8 @@ export default {
       abrirRegras();
     },
     async restaurar({ senha }) {
-      app.dados = await restaurarCopia(app.estado.registro, senha)
-        .catch(erro => { throw erro instanceof cofre.SenhaIncorreta ? new Error('Senha incorreta.') : erro; });
+      app.dados = atualizarDados(await restaurarCopia(app.estado.registro, senha)
+        .catch(erro => { throw erro instanceof cofre.SenhaIncorreta ? new Error('Senha incorreta.') : erro; }));
       app.fecharFolha();
       app.ir('mes');
       app.avisar('Cópia restaurada.');

@@ -9,6 +9,12 @@ import { desfazerLote, foiDigitada } from '../importador.js';
 const sugerirTexto = descricao => normalizar(descricao.replace(/^.*?(?: - |: )/, '')
   .replace(/[-(]*\s*parcela.*$/i, ''));
 
+/** ', Nubank' ou ', cartão Nubank' */
+const origem = t => {
+  const nome = `${t.conta === 'cartao' ? 'cartão ' : ''}${t.banco}`.trim();
+  return nome && `, ${nome}`;
+};
+
 function lista() {
   const { dados, mes, estado } = app;
   const busca = normalizar(estado.busca);
@@ -17,7 +23,7 @@ function lista() {
     .sort((a, b) => b.data.localeCompare(a.data));
   if (!itens.length) return html`<p>Nenhuma transação encontrada em ${nomeMes(mes)}.</p>`;
   return html`<ul class="lista">${itens.map(t => html`<li><button data-acao="editar" data-chave="${t.chave}">
-    <span><strong>${t.descricao}</strong><small>${diaMes(t.data)}, ${t.categoria}${t.conta === 'cartao' ? ', cartão' : ''}</small></span>
+    <span><strong>${t.descricao}</strong><small>${diaMes(t.data)}, ${t.categoria}${origem(t)}</small></span>
     <span class="${t.valor > 0 ? 'entrada-dinheiro' : ''}">${t.valor > 0 ? '+' : ''}${brl(t.valor)}</span></button></li>`)}</ul>`;
 }
 

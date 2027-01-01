@@ -5,6 +5,21 @@ import { ALUGUEL, CARTAO, DIVIDAS } from './modelo.js';
 const soma = (lista, f) => lista.reduce((total, item) => total + f(item), 0);
 
 /**
+ * Diz se um gasto é o pagamento de uma fatura cujas compras já foram importadas.
+ * Cada banco é olhado separado: ter as compras do Inter não esconde o pagamento do Nubank.
+ */
+function pagamentoRepetido(compras) {
+  const bancos = new Set(compras.map(t => t.banco ?? ''));
+  return t => {
+    const banco = t.paga ?? t.banco ?? '';
+    return t.conta === 'conta' && t.categoria === CARTAO && (bancos.has(banco) || (!banco && bancos.size > 0));
+  };
+}
+
+/** Dia em que vence a fatura de um banco. */
+export const diaVencimento = (dados, banco) => dados.config.vencimentos?.[banco] ?? dados.config.vencimento;
+
+/**
  * Soma o mês sem contar o cartão duas vezes.
  *
  * O cartão aparece em dois lugares: nas compras da fatura e no pagamento da fatura (extrato da
@@ -16,13 +31,15 @@ export function resumoMes(dados, mes) {
   const doMes = dados.transacoes.filter(t => t.competencia === mes);
   const comprasCartao = doMes.filter(t => t.conta === 'cartao' && categorias[t.categoria].tipo === 'despesa');
 
+  const repetido = pagamentoRepetido(comprasCartao);
+
   const totais = {};
   let entradas = 0, faturaIgnorada = 0;
   for (const t of doMes) {
     const { tipo } = categorias[t.categoria];
     if (tipo === 'renda') entradas += t.valor;
     if (tipo !== 'despesa') continue;
-    if (comprasCartao.length && t.conta === 'conta' && t.categoria === CARTAO) faturaIgnorada -= t.valor;
+    if (repetido(t)) faturaIgnorada -= t.valor;
     else totais[t.categoria] = (totais[t.categoria] ?? 0) - t.valor; // estornos abatem o gasto
   }
   const porCategoria = Object.entries(totais)
@@ -129,7 +146,7 @@ export function calendario(dados, mes, hojeData = hoje()) {
 
   const doMes = dados.transacoes.filter(t => t.competencia === mes);
   const compras = doMes.filter(t => t.conta === 'cartao' && tipos[t.categoria] === 'despesa');
-  const pagamentos = compras.length ? doMes.filter(t => t.conta === 'conta' && t.categoria === CARTAO) : [];
+  const pagamentos = doMes.filter(pagamentoRepetido(compras));
 
   for (const t of doMes) {
     if (t.conta === 'cartao' || pagamentos.includes(t)) continue;
@@ -138,10 +155,13 @@ export function calendario(dados, mes, hojeData = hoje()) {
     if (tipos[t.categoria] === 'renda') dia.entrada += t.valor;
     if (tipos[t.categoria] === 'despesa') dia.gasto -= t.valor;
   }
-  if (compras.length) {
-    const dia = noDia(pagamentos.find(t => t.valor < 0)?.data ?? dataNoMes(mes, dados.config.vencimento));
-    dia.itens.push({ descricao: 'Fatura do cartão', valor: -resumo.comprasCartao, compras });
-    dia.gasto += resumo.comprasCartao;
+  for (const banco of new Set(compras.map(t => t.banco ?? ''))) { // uma fatura por banco
+    const daFatura = compras.filter(t => (t.banco ?? '') === banco);
+    const total = -soma(daFatura, t => t.valor);
+    const pagamento = pagamentos.find(t => t.valor < 0 && [banco, ''].includes(t.paga ?? t.banco ?? ''));
+    const dia = noDia(pagamento?.data ?? dataNoMes(mes, diaVencimento(dados, banco)));
+    dia.itens.push({ descricao: `Fatura do cartão ${banco}`.trim(), valor: -total, compras: daFatura });
+    dia.gasto += total;
   }
 
   // Em mês encerrado não há o que prever.

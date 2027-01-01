@@ -1,7 +1,7 @@
 // Primeira tela: instalar, criar a senha, entrar ou restaurar uma cópia de segurança.
 import * as cofre from '../cofre.js';
 import { html } from '../html.js';
-import { dadosValidos, novosDados } from '../modelo.js';
+import { atualizarDados, dadosValidos, novosDados } from '../modelo.js';
 
 const instalado = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent)
@@ -72,9 +72,12 @@ const senhaErrada = erro => {
 };
 
 function entrarCom(dados) {
-  app.dados = dados;
+  app.dados = atualizarDados(dados);
   navigator.storage?.persist?.(); // pede ao celular para não apagar os dados sozinho
   app.ir('mes', { recemAberto: true });
+  // O banco manda novidades cerca de uma vez por dia; a cada 6 horas é suficiente.
+  const ultima = dados.conexao && Date.parse(dados.conexao.ultima ?? 0);
+  if (dados.conexao && Date.now() - ultima > 6 * 3600 * 1000) app.sincronizar(true);
 }
 
 export default {

@@ -4,7 +4,7 @@
 // - "supermerc*" casa com qualquer palavra que COMECE assim ("SUPERMERCADOS XYZ").
 // - Se várias regras casarem, vence a de texto mais longo ("uber eats" ganha de "uber").
 import { normalizar } from './formato.js';
-import { OUTROS, RENDA, TRANSFERENCIAS } from './modelo.js';
+import { CARTAO, OUTROS, RENDA, TRANSFERENCIAS } from './modelo.js';
 
 const ESTORNO = /estorno|devolucao|reembolso/;
 
@@ -18,7 +18,8 @@ const casa = (regra, descricao) => regra.endsWith('*')
   ? ` ${descricao} `.includes(` ${regra.slice(0, -1)}`)
   : ` ${descricao} `.includes(` ${regra} `);
 
-export function categorizar(dados, { descricao, valor, conta }) {
+export function categorizar(dados, { descricao, valor, conta, interna }) {
+  if (interna) return interna;
   const desc = normalizar(descricao);
   const entrada = valor > 0;
   const estorno = ESTORNO.test(desc);
@@ -48,6 +49,37 @@ export function reaplicar(dados) {
     if (nova !== t.categoria) { t.categoria = nova; mudaram++; }
   }
   return mudaram;
+}
+
+const dias = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 86400000;
+
+/**
+ * Reconhece dinheiro que só andou entre contas suas, para não virar gasto nem renda:
+ * - saída da conta com o mesmo valor de um pagamento recebido no cartão: é pagamento de fatura,
+ *   e `paga` guarda de qual banco (o Nubank pode ser pago pelo Inter);
+ * - Pix ou transferência que sai de um banco e entra no outro: é transferência.
+ */
+export function reconhecerProprias(dados) {
+  for (const t of dados.transacoes) { // refaz os pares do zero
+    if (!t.par) continue;
+    delete t.par; delete t.paga; delete t.interna;
+    if (!t.manual) t.categoria = categorizar(dados, t);
+  }
+  const livres = dados.transacoes.filter(t => !t.manual && !t.interna && t.conta === 'conta' && t.banco);
+  const pagamentos = dados.transacoes.filter(t => t.conta === 'cartao' && t.valor > 0 && t.categoria === TRANSFERENCIAS);
+  const ligar = (t, outra, interna) => Object.assign(t, { par: outra.chave, interna, categoria: interna });
+
+  for (const p of pagamentos) {
+    const saida = livres.filter(t => !t.par && t.valor === -p.valor && dias(t.data, p.data) <= 3)
+      .sort((a, b) => dias(a.data, p.data) - dias(b.data, p.data))[0];
+    if (saida) { ligar(saida, p, CARTAO); saida.paga = p.banco; }
+  }
+  const transferencia = t => !t.par && /\b(pix|transf|transferencia|ted|doc)\b/.test(normalizar(t.descricao));
+  for (const saida of livres.filter(t => t.valor < 0 && transferencia(t))) {
+    const entrada = livres.find(t => transferencia(t) && t.valor === -saida.valor && t.banco !== saida.banco
+      && dias(t.data, saida.data) <= 1);
+    if (entrada) { ligar(saida, entrada, TRANSFERENCIAS); ligar(entrada, saida, TRANSFERENCIAS); }
+  }
 }
 
 /** Cria ou substitui uma regra. Devolve false se o texto for vazio. */

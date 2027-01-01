@@ -3,7 +3,7 @@
 // - A chave nasce da sua senha (PBKDF2, 600 mil repetições) e só existe na memória enquanto o
 //   app está aberto. A senha não é gravada: se for esquecida, não há recuperação.
 // - Os dados são cifrados com AES-256-GCM, que também detecta senha errada e arquivo alterado.
-// - Nada é enviado para a internet.
+// - Nada do cofre é enviado para a internet.
 
 const REPETICOES = 600_000;
 
@@ -109,7 +109,16 @@ export async function abrir(senha) {
   return dados;
 }
 
-export async function salvar(dados) {
+let fila = Promise.resolve();
+
+/** Grava uma vez de cada vez: a atualização dos bancos pode terminar junto com algo que você salvou. */
+export function salvar(dados) {
+  const gravacao = fila.then(() => gravar(dados));
+  fila = gravacao.catch(() => {});
+  return gravacao;
+}
+
+async function gravar(dados) {
   const registro = await cifrar(dados, aberto.chave, aberto.sal, aberto.repeticoes);
   await gravarRegistro(registro, aberto.iv);
   aberto.iv = registro.iv;

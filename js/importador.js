@@ -7,7 +7,7 @@
 // R$ 5,00 viram 1 e 2). Importar de novo o mesmo período gera as mesmas chaves.
 // O mesmo gasto pode vir com outro texto em outro formato de arquivo. Aí a chave muda, mas data
 // e valor coincidem: ele aparece como "possível duplicada", desmarcado, para você decidir.
-import { categorizar } from './categorizador.js';
+import { categorizar, reconhecerProprias } from './categorizador.js';
 import { hoje, lerData, lerValor, normalizar } from './formato.js';
 
 /** Erro com mensagem pronta para mostrar na tela. */
@@ -15,6 +15,10 @@ export class ArquivoInvalido extends Error {}
 
 // Todas as leituras devolvem {transacoes, conta, ignoradas}:
 //   conta: palpite de 'conta' ou 'cartao'; ignoradas: linhas que não deu para ler.
+
+/** Palpite do banco pelo nome do arquivo ou pelo conteúdo. Você confere na tela. */
+export const adivinharBanco = (nome, texto = '') => /nubank|^nu[_-]/i.test(nome) || /nu pagamentos|<BANKID>0?260|date,(category,)?title/i.test(texto)
+  ? 'Nubank' : 'Inter';
 
 /** Arquivos antigos do banco não usam UTF-8; tenta os dois jeitos. */
 export function decodificar(bytes) {
@@ -75,7 +79,7 @@ export function separarCsv(texto, separador) {
   return linhas;
 }
 
-const COLUNAS_DESCRICAO = ['historico', 'descricao', 'lancamento', 'estabelecimento', 'titulo'];
+const COLUNAS_DESCRICAO = ['historico', 'descricao', 'lancamento', 'estabelecimento', 'titulo', 'title'];
 
 function lerCsv(texto) {
   // O extrato do Inter traz linhas de apresentação antes da tabela, em quantidade que varia.
@@ -84,8 +88,8 @@ function lerCsv(texto) {
     const linhas = separarCsv(texto, separador);
     for (const [i, linha] of linhas.entries()) {
       const nomes = linha.map(normalizar);
-      const colData = nomes.findIndex(n => n.startsWith('data'));
-      const colValor = nomes.findIndex(n => n.startsWith('valor'));
+      const colData = nomes.findIndex(n => n.startsWith('data') || n === 'date');
+      const colValor = nomes.findIndex(n => n.startsWith('valor') || n === 'amount');
       const colsDesc = nomes.flatMap((n, k) => COLUNAS_DESCRICAO.includes(n) ? [k] : []);
       if (colData < 0 || colValor < 0 || !colsDesc.length) continue;
 
@@ -100,8 +104,9 @@ function lerCsv(texto) {
         transacoes.push({ data, valor, descricao: juntar(...colsDesc.map(k => l[k]), parcela) });
       }
       // Extrato de conta tem saldo; fatura de cartão tem categoria ou tipo e não tem saldo.
+      // A fatura do Nubank vem com as colunas em inglês: date,title,amount.
       const temSaldo = nomes.some(n => n.startsWith('saldo'));
-      const fatura = !temSaldo && (nomes.includes('categoria') || nomes.includes('tipo'));
+      const fatura = !temSaldo && (nomes.includes('categoria') || nomes.includes('tipo') || nomes.includes('title'));
       return { transacoes, ignoradas, conta: fatura ? 'cartao' : 'conta' };
     }
   }
@@ -188,14 +193,16 @@ export function preparar(dados, transacoes) {
   const chaves = new Set(dados.transacoes.map(t => t.chave));
   const vezes = {};
   const prontas = transacoes.map(original => {
-    const t = { conta: 'conta', ...original };
+    const t = { conta: 'conta', banco: '', ...original };
     t.competencia ||= t.data.slice(0, 7);
     t.categoria = categorizar(dados, t);
     t.manual = false;
     // No cartão o mês da fatura faz parte da chave: a mesma parcela volta todo mês com a
     // data da compra original.
     const mes = t.conta === 'cartao' ? t.competencia : '';
-    const base = [t.conta, mes, t.data, t.valor, normalizar(t.descricao)].join('|');
+    // O Inter foi o primeiro banco do app, e as chaves antigas não têm o nome dele.
+    const conta = ['', 'Inter'].includes(t.banco) ? t.conta : `${t.banco}/${t.conta}`;
+    const base = [conta, mes, t.data, t.valor, normalizar(t.descricao)].join('|');
     vezes[base] = (vezes[base] ?? 0) + 1;
     t.chave = `${base}|${vezes[base]}`;
     t.situacao = chaves.has(t.chave) ? 'importada' : 'nova';
@@ -206,15 +213,15 @@ export function preparar(dados, transacoes) {
   // de uma transação "nova" pode ser o mesmo gasto com outro texto.
   const casadas = new Set(prontas.filter(t => t.situacao === 'importada').map(t => t.chave));
   const resumo = t => [t.conta, t.conta === 'cartao' ? t.competencia : '', t.data, t.valor].join('|');
-  const sobras = {};
+  const sobras = new Map();
   for (const t of dados.transacoes) {
-    if (!casadas.has(t.chave)) sobras[resumo(t)] = (sobras[resumo(t)] ?? 0) + 1;
+    if (!casadas.has(t.chave)) sobras.set(resumo(t), [...(sobras.get(resumo(t)) ?? []), t]);
   }
-  for (const t of prontas) {
-    if (t.situacao === 'nova' && sobras[resumo(t)] > 0) {
-      sobras[resumo(t)]--;
-      t.situacao = 'duvidosa';
-    }
+  for (const t of prontas.filter(t => t.situacao === 'nova')) {
+    const parecidas = sobras.get(resumo(t)) ?? [];
+    // Lançamentos digitados não têm banco: servem para qualquer um.
+    const i = parecidas.findIndex(s => !t.banco || !s.banco || s.banco === t.banco);
+    if (i >= 0) { parecidas.splice(i, 1); t.situacao = 'duvidosa'; }
   }
   return prontas;
 }
@@ -226,15 +233,17 @@ export function gravar(dados, escolhidas, origem) {
   if (!novas.length) return 0;
   const lote = Math.max(0, ...dados.lotes.map(l => l.id)) + 1;
   dados.lotes.push({ id: lote, data: hoje(), origem });
-  for (const { chave, conta, data, competencia, descricao, valor, categoria, manual } of novas) {
-    dados.transacoes.push({ chave, lote, conta, data, competencia, descricao, valor, categoria, manual });
+  for (const { chave, banco, conta, data, competencia, descricao, valor, categoria, manual } of novas) {
+    dados.transacoes.push({ chave, lote, banco, conta, data, competencia, descricao, valor, categoria, manual });
   }
+  reconhecerProprias(dados);
   return novas.length;
 }
 
 export function desfazerLote(dados, id) {
   dados.lotes = dados.lotes.filter(l => l.id !== id);
   dados.transacoes = dados.transacoes.filter(t => t.lote !== id);
+  reconhecerProprias(dados);
 }
 
 // --- Lançamentos feitos na mão -----------------------------------------------------

@@ -32,8 +32,9 @@ export function novosDados() {
   const despesa = (nome, fixa) => ({ nome, tipo: 'despesa', fixa, limite: null });
   return {
     versao: 1,
-    // renda em centavos; dia em que a fatura vence; data da última cópia de segurança
-    config: { renda: 200000, vencimento: 10, ultimaCopia: null },
+    // renda em centavos; dia em que a fatura vence (e o de cada banco, quando conhecido);
+    // data da última cópia de segurança
+    config: { renda: 200000, vencimento: 10, vencimentos: {}, ultimaCopia: null },
     // tipo: 'despesa' entra nos gastos; 'renda' são entradas; 'ignorar' é dinheiro que só
     // mudou de lugar (investimento, conta sua). limite: centavos por mês, ou null.
     categorias: [
@@ -47,10 +48,25 @@ export function novosDados() {
     regras: Object.entries(REGRAS).flatMap(([categoria, textos]) =>
       textos.split(', ').map(texto => ({ texto, categoria }))),
     lotes: [],       // {id, data, origem}: cada importação, para poder desfazer
-    transacoes: [],  // {chave, lote, conta, data, competencia, descricao, valor, categoria, manual}
+    // {chave, lote, banco, conta, data, competencia, descricao, valor, categoria, manual}
+    // vindas do banco: idBanco, pendente. Entre contas suas: interna (categoria), par, paga.
+    transacoes: [],
     contas: [],      // {id, nome, categoria, valor, dia}: contas fixas do mês
     dividas: [],     // {id, nome, noCartao, parcela, total, pagas, dia}
+    conexao: null,   // {clientId, clientSecret, itens, inicio, ultima, bancos}: ver pluggy.js
   };
+}
+
+/** Completa dados gravados por versões antigas, que só conheciam o Inter. */
+export function atualizarDados(dados) {
+  dados.config.vencimentos ??= {};
+  dados.conexao ??= null;
+  for (const t of dados.transacoes) {
+    if (t.banco !== undefined) continue;
+    const origem = dados.lotes.find(l => l.id === t.lote)?.origem ?? '';
+    t.banco = origem === 'Digitado' ? '' : /nubank|^nu_/i.test(origem) ? 'Nubank' : 'Inter';
+  }
+  return dados;
 }
 
 /** Confere se um objeto tem o formato esperado (ao restaurar uma cópia). */

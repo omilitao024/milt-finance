@@ -2,13 +2,13 @@
 import { app } from '../app.js';
 import { brl, diaMes, mesAtual, nomeMes, somarMeses } from '../formato.js';
 import { html, opcoes } from '../html.js';
-import { ArquivoInvalido, decodificar, gravar, lerTexto, preparar, sinaisInvertidos } from '../importador.js';
+import { adivinharBanco, ArquivoInvalido, decodificar, gravar, lerTexto, preparar, sinaisInvertidos } from '../importador.js';
 import { lerPdf } from '../leitorPdf.js';
 
 /** Refaz a lista de conferência depois de escolher o arquivo ou mudar uma opção. */
 function conferir() {
-  const { leitura, conta, mesFatura, inverter } = app.estado;
-  const prontas = preparar(app.dados, leitura.transacoes.map(t => ({ ...t, conta,
+  const { leitura, banco, conta, mesFatura, inverter } = app.estado;
+  const prontas = preparar(app.dados, leitura.transacoes.map(t => ({ ...t, banco, conta,
     competencia: conta === 'cartao' ? mesFatura : '',
     valor: conta === 'cartao' && inverter ? -t.valor : t.valor })));
   for (const t of prontas) t.marcada = t.situacao === 'nova';
@@ -26,22 +26,31 @@ const rodape = () => {
 const inicio = () => html`<h1>Importar extrato</h1>
   <p>Escolha o extrato da conta ou a fatura do cartão. O arquivo é lido aqui no celular e não é enviado para lugar nenhum.</p>
   <label class="principal arquivo">Escolher arquivo<input type="file" data-muda="arquivo"></label>
-  <p class="nota">Aceita OFX, CSV e o PDF do Inter. Se puder escolher, prefira OFX.</p>
+  <p class="nota">Aceita OFX e CSV do Inter e do Nubank, e o PDF do Inter. Se puder escolher, prefira OFX.</p>
+  <section class="chamada"><h2>Cansou de importar?</h2><p>Conecte o Inter e o Nubank, e as transações chegam sozinhas.</p>
+    <button data-acao="menu" data-tela="bancos">${app.dados.conexao ? 'Ver bancos conectados' : 'Conectar bancos'}</button></section>
   <section><h2>Como baixar no Inter</h2>
     <ol><li>No app do Inter, abra o <strong>extrato</strong> da conta.</li>
       <li>Escolha o período. Três meses é um bom começo.</li>
       <li>Procure <strong>exportar</strong> ou <strong>compartilhar</strong> e salve em Arquivos. Se for por e-mail, salve o anexo.</li>
       <li>Para detalhar o cartão, faça o mesmo na <strong>fatura</strong>.</li></ol>
-    <p class="nota">Os menus do Inter mudam de vez em quando. Pode repetir períodos sem medo: o que já entrou não entra de novo.</p></section>`;
+    <h2>Como baixar no Nubank</h2>
+    <ol><li>No app do Nubank, abra a <strong>conta</strong> e peça o <strong>extrato</strong> do mês.</li>
+      <li>Ele chega por e-mail. Salve o anexo OFX ou CSV em Arquivos.</li>
+      <li>Para o cartão, abra a <strong>fatura</strong> fechada e exporte em CSV.</li></ol>
+    <p class="nota">Os menus dos bancos mudam de vez em quando. Pode repetir períodos sem medo: o que já entrou não entra de novo.</p></section>`;
 
 function conferencia({ dados, estado }) {
-  const { prontas, leitura, conta, mesFatura, inverter, arquivo } = estado;
+  const { prontas, leitura, banco, conta, mesFatura, inverter, arquivo } = estado;
   const pendentes = prontas.map((t, i) => ({ t, i })).filter(({ t }) => t.situacao !== 'importada');
   const duvidosas = pendentes.filter(({ t }) => t.situacao === 'duvidosa').length;
   const meses = Array.from({ length: 27 }, (_, n) => somarMeses(mesAtual(), 2 - n));
   const compras = -prontas.filter(t => t.valor < 0).reduce((s, t) => s + t.valor, 0);
   const nomes = dados.categorias.map(c => c.nome);
   return html`<h1>Confira antes de importar</h1><p class="nota">${arquivo}</p>
+    <fieldset class="escolha"><legend>Banco</legend>
+      ${['Inter', 'Nubank'].map(nome => html`
+        <label><input type="radio" name="banco" value="${nome}" data-muda="banco" ${banco === nome ? html`checked` : ''}>${nome}</label>`)}</fieldset>
     <fieldset class="escolha"><legend>Este arquivo é</legend>
       ${[['conta', 'Extrato da conta'], ['cartao', 'Fatura do cartão']].map(([valor, nome]) => html`
         <label><input type="radio" name="conta" value="${valor}" data-muda="conta" ${conta === valor ? html`checked` : ''}>${nome}</label>`)}</fieldset>
@@ -85,12 +94,14 @@ export default {
       app.avisar('Lendo o arquivo...');
       const bytes = new Uint8Array(await arquivo.arrayBuffer());
       const pdf = String.fromCharCode(...bytes.slice(0, 5)) === '%PDF-';
-      const leitura = pdf ? await lerPdf(bytes) : lerTexto(decodificar(bytes));
-      app.estado = { leitura, arquivo: arquivo.name, conta: leitura.conta,
+      const texto = pdf ? '' : decodificar(bytes);
+      const leitura = pdf ? await lerPdf(bytes) : lerTexto(texto);
+      app.estado = { leitura, arquivo: arquivo.name, banco: adivinharBanco(arquivo.name, texto), conta: leitura.conta,
         mesFatura: leitura.mesFatura ?? mesAtual(), inverter: sinaisInvertidos(leitura.transacoes) };
       conferir();
       app.avisar(`${leitura.transacoes.length} transações encontradas.`);
     },
+    banco(campo) { app.estado.banco = campo.value; conferir(); },
     conta(campo) { app.estado.conta = campo.value; conferir(); },
     mesFatura(campo) { app.estado.mesFatura = campo.value; conferir(); },
     inverter(campo) { app.estado.inverter = campo.checked; conferir(); },

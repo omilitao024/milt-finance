@@ -5,7 +5,7 @@ const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'manifest.webmanifest', 'fon
   ...['simbolo.png', 'nome-branco.png', 'icone-180.png', 'icone-192.png', 'casa.svg', 'barras.svg',
     'carteira.svg', 'engrenagem.svg', 'sino.svg'].map(f => `marca/${f}`),
   ...['app', 'tema', 'html', 'formato', 'modelo', 'categorizador', 'importador', 'leitorPdf', 'calculos',
-    'cofre', 'telas/entrada', 'telas/mes', 'telas/transacoes', 'telas/importar', 'telas/contas',
+    'cofre', 'pluggy', 'sincronizador', 'telas/bancos', 'telas/entrada', 'telas/mes', 'telas/transacoes', 'telas/importar', 'telas/contas',
     'telas/simular', 'telas/ajustes'].map(f => `js/${f}.js`),
   'bibliotecas/pdfjs/pdf.min.mjs', 'bibliotecas/pdfjs/pdf.worker.min.mjs'];
 

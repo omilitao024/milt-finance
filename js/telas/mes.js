@@ -6,6 +6,7 @@ import { app } from '../app.js';
 import { brl, diaMes, diaPorExtenso, hoje, mesAtual, nomeMes, somarMeses } from '../formato.js';
 import { html, opcoes } from '../html.js';
 import { lancar } from '../importador.js';
+import { saldoNosBancos } from '../sincronizador.js';
 import { valorDigitado } from './contas.js';
 import transacoes from './transacoes.js';
 
@@ -34,7 +35,7 @@ function celula(dia, escolhido, renda) {
 }
 
 const linha = t => t.compras
-  ? html`<li class="fatura"><details><summary><span><strong>${t.descricao}</strong><small>${t.compras.length} compras, toque para ver</small></span>
+  ? html`<li class="fatura"><details><summary><span><strong>${t.descricao}</strong><small>${t.compras.length} ${t.compras.length === 1 ? 'compra' : 'compras'}, toque para ver</small></span>
       <span>${brl(t.valor)}</span></summary><ul class="detalhe">${t.compras.map(c => html`
         <li><span>${diaMes(c.data)}</span><span>${c.descricao}</span><span>${brl(-c.valor)}</span></li>`)}</ul></details></li>`
   : html`<li><button data-acao="editar" data-chave="${t.chave}"><span><strong>${t.descricao}</strong><small>${t.categoria}</small></span>
@@ -115,6 +116,15 @@ function pendencias(contas, mes) {
       <small>${atrasadas ? `${atrasadas} em atraso` : 'Vencem nos próximos 7 dias'}</small></span><span>${brl(aindaAPagar(proximas))}</span></button>`;
 }
 
+/** Saldo de cada conta conectada. */
+function saldos(dados) {
+  const contas = saldoNosBancos(dados);
+  if (!contas.length) return null;
+  const problema = dados.conexao.bancos.some(b => b.problema);
+  return html`<button class="faixa saldos ${problema ? 'ruim' : ''}" data-acao="menu" data-tela="bancos">${contas.map(c => html`
+    <span><small>${c.banco}</small><strong>${brl(c.saldo)}</strong></span>`)}${problema && html`<small class="ruim">Um banco precisa ser reconectado</small>`}</button>`;
+}
+
 /** Guarda a mudança, redesenha e devolve o foco ao botão tocado. */
 function mudar(mudanca, seletor) {
   Object.assign(app.estado, { recemAberto: false }, mudanca);
@@ -143,9 +153,11 @@ export default {
     </section>
 
     ${!dados.transacoes.length && html`<section class="chamada"><h2>Traga seu primeiro extrato</h2>
-      <p>Baixe o extrato no app do Inter e importe aqui. O arquivo não sai do seu celular.</p>
-      <button class="principal" data-acao="menu" data-tela="importar">Importar extrato</button></section>`}
+      <p>Conecte o Inter e o Nubank para receber tudo sozinho, ou importe um extrato baixado no app do banco.</p>
+      <button class="principal" data-acao="menu" data-tela="bancos">Conectar bancos</button>
+      <button data-acao="menu" data-tela="importar">Importar extrato</button></section>`}
 
+    ${mes === mesAtual() && saldos(dados)}
     ${pendencias(contas, mes)}
     ${alertas(r).map(a => html`<p class="faixa ${a.estourou ? 'ruim' : ''}">${a.estourou
       ? html`<strong>${a.nome}</strong> passou ${brl(a.total - a.limite)} do limite de ${brl(a.limite)}.`
